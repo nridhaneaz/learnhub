@@ -1,0 +1,349 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  student
+  admin
+}
+
+enum LessonProvider {
+  youtube
+  r2
+  bunny
+  b2
+}
+
+model User {
+  id                  String               @id @default(cuid())
+  name                String
+  email               String               @unique
+  phone               String?              @db.VarChar(24)
+  passwordHash        String
+  emailVerified       DateTime?
+  passwordChangedAt   DateTime?
+  role                UserRole             @default(student)
+  bio                 String?              @db.Text
+  active              Boolean              @default(true)
+  createdAt           DateTime             @default(now())
+  enrollments         Enrollment[]
+  progress            LessonProgress[]
+  payments            Payment[]
+  reviews             CourseReview[]
+  passwordResetTokens PasswordResetToken[]
+  passwordResetOtps   PasswordResetOtp[]
+  examAttempts        ExamAttempt[]
+}
+
+model PendingRegistration {
+  id                    String    @id @default(cuid())
+  email                 String    @unique @db.VarChar(254)
+  name                  String    @db.VarChar(100)
+  phone                 String?   @db.VarChar(24)
+  passwordHash          String    @db.VarChar(255)
+  verificationTokenHash String?   @unique @db.Char(64)
+  verificationReminderAttemptedAt DateTime?
+  otpHash               String?   @db.Char(64)
+  otpSalt               String?   @db.VarChar(128)
+  otpExpiresAt          DateTime?
+  otpAttempts           Int       @default(0)
+  lastOtpSentAt         DateTime?
+  otpSendCount          Int       @default(0)
+  createdAt             DateTime  @default(now())
+  expiresAt             DateTime
+
+  @@index([expiresAt])
+  @@index([otpExpiresAt])
+}
+
+model PasswordResetOtp {
+  id        String    @id @default(cuid())
+  userId    String
+  otpHash   String    @db.Char(64)
+  salt      String    @db.Char(32)
+  attempts  Int       @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique @db.Char(64)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model AuthRateLimit {
+  id          String   @id @default(cuid())
+  keyHash     String   @db.Char(64)
+  action      String   @db.VarChar(64)
+  count       Int      @default(0)
+  windowStart DateTime
+
+  @@unique([keyHash, action])
+  @@index([action, windowStart])
+}
+
+model Course {
+  id               String         @id @default(cuid())
+  slug             String         @unique
+  title            String
+  category         String
+  level            String
+  description      String         @db.Text
+  learningOutcomes String?        @db.Text
+  includedItems    String?        @db.Text
+  price            Int
+  image            String         @db.Text
+  instructor       String
+  published        Boolean        @default(false)
+  uploadedImage    CourseImage?
+  lessons          Lesson[]
+  modules          CourseModule[]
+  enrollments      Enrollment[]
+  payments         Payment[]
+  reviews          CourseReview[]
+}
+
+model CourseImage {
+  courseId  String   @id
+  mimeType  String   @db.VarChar(32)
+  imageData Bytes    @db.LongBlob
+  updatedAt DateTime @updatedAt
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+}
+
+model Category {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+}
+
+enum PaymentStatus {
+  pending
+  completed
+  failed
+  refunded
+}
+
+model Payment {
+  id          String        @id @default(cuid())
+  reference   String?       @unique
+  senderPhone String?       @db.VarChar(24)
+  userId      String
+  courseId    String
+  amount      Int
+  status      PaymentStatus @default(pending)
+  createdAt   DateTime      @default(now())
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course      Course        @relation(fields: [courseId], references: [id], onDelete: Cascade)
+}
+
+model CourseReview {
+  id        String   @id @default(cuid())
+  userId    String
+  courseId  String
+  rating    Int
+  comment   String   @db.VarChar(1000)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId])
+  @@index([courseId, createdAt])
+}
+
+model SiteSetting {
+  key       String   @id @db.VarChar(100)
+  value     String   @db.LongText
+  updatedAt DateTime @updatedAt
+}
+
+model GalleryImage {
+  id        String   @id @default(cuid())
+  fileName  String   @db.VarChar(255)
+  mimeType  String   @db.VarChar(32)
+  imageData Bytes    @db.LongBlob
+  caption   String?  @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model CourseModule {
+  id              String   @id @default(cuid())
+  courseId        String
+  title           String
+  position        Int
+  resourcePdfData Bytes?   @db.LongBlob
+  resourcePdfName String?  @db.VarChar(255)
+  course          Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons         Lesson[]
+  exam            Exam?
+
+  @@unique([courseId, position])
+}
+
+model Lesson {
+  id                 String           @id @default(cuid())
+  courseId           String
+  moduleId           String
+  title              String
+  position           Int
+  durationMin        Int?
+  summary            String?          @db.VarChar(500)
+  overview           String?          @db.Text
+  learningObjectives String?          @db.Text
+  notes              String?          @db.Text
+  notesPdfData       Bytes?           @db.LongBlob
+  notesPdfName       String?          @db.VarChar(255)
+  worksheetPdfData   Bytes?           @db.LongBlob
+  worksheetPdfName   String?          @db.VarChar(255)
+  provider           LessonProvider
+  youtubeId          String?
+  hlsPath            String?
+  hlsKey             String?          @db.Char(32)
+  bunnyVideoId       String?
+  isPreview          Boolean          @default(false)
+  course             Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  module             CourseModule     @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  progress           LessonProgress[]
+
+  @@unique([courseId, position])
+  @@index([moduleId])
+}
+
+model Enrollment {
+  id        String   @id @default(cuid())
+  userId    String
+  courseId  String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId])
+}
+
+model LessonProgress {
+  id          String   @id @default(cuid())
+  userId      String
+  lessonId    String
+  completedAt DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson      Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, lessonId])
+}
+
+enum ExamQuestionType {
+  single
+  multi
+  written
+}
+
+enum ExamRevealAnswers {
+  after_submit
+  after_last_attempt
+  never
+}
+
+enum ExamAttemptStatus {
+  in_progress
+  submitted
+  graded
+}
+
+model Exam {
+  id               String             @id @default(cuid())
+  moduleId         String             @unique
+  title            String             @db.VarChar(160)
+  description      String             @db.Text
+  durationMin      Int?
+  passPercent      Int                @default(0)
+  maxAttempts      Int                @default(1)
+  revealAnswers    ExamRevealAnswers  @default(after_last_attempt)
+  shuffleQuestions Boolean           @default(false)
+  published        Boolean            @default(false)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  module           CourseModule       @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  questions        ExamQuestion[]
+  attempts         ExamAttempt[]
+}
+
+model ExamQuestion {
+  id          String           @id @default(cuid())
+  examId      String
+  position    Int
+  type        ExamQuestionType
+  text        String           @db.Text
+  marks       Int
+  explanation String?          @db.Text
+  exam        Exam             @relation(fields: [examId], references: [id], onDelete: Cascade)
+  options     ExamOption[]
+  answers     ExamAnswer[]
+
+  @@unique([examId, position])
+  @@index([examId])
+}
+
+model ExamOption {
+  id         String       @id @default(cuid())
+  questionId String
+  position   Int
+  text       String       @db.VarChar(1000)
+  isCorrect  Boolean      @default(false)
+  question   ExamQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([questionId, position])
+}
+
+model ExamAttempt {
+  id           String            @id @default(cuid())
+  examId       String
+  userId       String
+  status       ExamAttemptStatus @default(in_progress)
+  startedAt    DateTime          @default(now())
+  submittedAt  DateTime?
+  mcqScore     Int?
+  writtenScore Int?
+  totalScore   Int?
+  maxScore     Int
+  exam         Exam              @relation(fields: [examId], references: [id], onDelete: Cascade)
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  answers      ExamAnswer[]
+
+  @@index([examId, userId])
+  @@index([userId])
+}
+
+model ExamAnswer {
+  id                 String       @id @default(cuid())
+  attemptId          String
+  questionId         String
+  selectedOptionIds  Json
+  writtenText        String?      @db.Text
+  isCorrect          Boolean?
+  awardedMarks       Int?
+  feedback           String?      @db.Text
+  attempt            ExamAttempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question           ExamQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+  @@index([questionId])
+}

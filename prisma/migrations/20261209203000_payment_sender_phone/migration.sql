@@ -1,0 +1,3 @@
+ALTER TABLE `Payment`
+  MODIFY `reference` VARCHAR(191) NULL,
+  ADD COLUMN `senderPhone` VARCHAR(24) NULL;
