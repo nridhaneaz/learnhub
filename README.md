@@ -138,4 +138,4 @@ The encoder uploads encrypted HLS files to R2 by default or B2 with `--b2`; `--l
   pnpm exec prisma migrate deploy
   ```
 
-- Run the encoder only on your PC. Never put its R2 API credentials or `.env.encode` on Hostinger. The application uses environment variables and does not require Vercel-specific configuration.
+
